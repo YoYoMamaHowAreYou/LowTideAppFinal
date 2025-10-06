@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#023047">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Low Tide 🌊">
+<link rel="apple-touch-icon" href="logo.png">
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Low Tide 🌊</title>
+<style>
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  font-family: 'Comic Neue', 'Shadows Into Light', cursive, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  background: linear-gradient(-45deg, #a8edea, #fed6e3, #fbc2eb, #a6c1ee);
+  background-size: 400% 400%;
+  animation: gradientShift 20s ease infinite;
+  color: #023047;
+  padding-top: 40px;
+}
+@keyframes gradientShift {
+  0% {background-position: 0% 50%;}
+  50% {background-position: 100% 50%;}
+  100% {background-position: 0% 50%;}
+}
+#login-page, #chat-page, #mod-panel {
+  flex-direction: column;
+  align-items: center;
+  width: 90%;
+  max-width: 600px;
+  background: rgba(255, 250, 240, 0.95);
+  border: 3px dashed #a2d2ff;
+  border-radius: 24px;
+  padding: 20px;
+  box-shadow: 6px 6px 0 #8ecae6;
+  z-index: 10;
+}
+#login-page { display: flex; }
+#chat-page, #mod-panel { display: none; }
+h1, h2 {
+  font-family: 'Shadows Into Light', cursive;
+  margin-bottom: 10px;
+  color: #023047;
+  text-align: center;
+}
+input, button, textarea {
+  width: 90%;
+  padding: 12px;
+  margin: 10px 0;
+  border-radius: 24px;
+  border: 2px dashed #a2d2ff;
+  background: #fff;
+  font-size: 1em;
+  outline: none;
+  font-family: 'Comic Neue', cursive;
+}
+input:focus, textarea:focus { border-color: #ffafcc; background: #fff; }
+button { cursor: pointer; font-weight: bold; color: #333; background: #caf0f8; border: 2px dashed #90e0ef; transition: 0.2s; }
+button:hover { background: #90e0ef; transform: scale(1.05) rotate(-1deg); }
+#messages { width: 100%; height: 300px; overflow-y: auto; border: 3px dashed #a2d2ff; border-radius: 16px; padding: 10px; background: rgba(253,246,240,0.95); margin-bottom: 10px; font-family: monospace; font-size: 0.9em; display:flex; flex-direction:column; }
+.message { margin-bottom: 6px; padding: 6px; background: #e0f7fa; border-radius: 12px; display: inline-block; box-shadow: 2px 2px 0 #8ecae6; max-width: 90%; word-wrap: break-word; color: #023047; }
+#happiness-meter { width: 90%; height: 24px; background: #fdfdfd; border-radius: 12px; margin: 10px 0; overflow: hidden; border: 2px dashed #a2d2ff; display: flex; align-items: center; }
+#happiness-bar { height: 100%; width: 50%; background: linear-gradient(90deg, #ffc8dd, #bde0fe); transition: width 0.3s; }
+#daily-prompt { width: 100%; padding: 10px; margin: 10px 0; border-radius: 16px; background: #ffe5ec; border: 2px dashed #ffafcc; text-align:center; font-family: 'Comic Neue', cursive; }
+#poll-panel { width: 100%; margin: 10px 0; padding:10px; border-radius:16px; background:#e0f7fa; border:2px dashed #90e0ef; text-align:center; }
+#poll-options button { margin:4px; }
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Shadows+Into+Light&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.42.3/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/emailjs-com@3.2.0/dist/email.min.js"></script>
+</head>
+<body>
+<div id="login-page">
+  <h1>Low Tide 🌊</h1>
+  <input id="email" type="text" placeholder="enter your username">
+  <input id="password" type="password" placeholder="password">
+  <button onclick="login()">Dive In</button>
+</div>
+
+<div id="chat-page">
+  <h2>Lo-Fi Tide Pool 🐚</h2>
+  <div id="daily-prompt">Welcome! Share your chill vibes.</div>
+  <div id="poll-panel" style="display:none;">
+    <div id="poll-question"></div>
+    <div id="poll-options"></div>
+  </div>
+  <div id="messages"></div>
+  <textarea id="message-input" placeholder="drop your chill thoughts..." rows="2"></textarea>
+  <button onclick="sendMessage()">Send</button>
+  <div id="happiness-meter"><div id="happiness-bar"></div></div>
+</div>
+
+<div id="mod-panel">
+  <h2>Mod Panel 🦀</h2>
+  <input id="ban-email" type="text" placeholder="Email to ban">
+  <button onclick="banUser()">Ban User</button>
+  <div id="banned-users"></div>
+  <div>
+    <button onclick="createPoll()">Create Poll</button>
+  </div>
+</div>
+
+<script>
+// Supabase setup
+const supabaseUrl = "https://tuuaxhlorxlvjwhjlxxe.supabase.co";
+const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR1dWF4aGxvcnhsdmp3aGpseHhlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTk3MjE2MDEsImV4cCI6MjA3NTI5NzYwMX0.HjJq1QA6fPVypPOVuzSSrMz4ycd3V2ocmVGqfxFVHDs";
+const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+// Moderation and bans
+let toxicCount = {}, bannedUsers = [], isModerator = false;
+const badWords = [
+  "fuck","f**k","fukk","shit","s**t","bitch","b1tch","bastard","asshole","damn","crap","dick","piss",
+  "cock","cunt","twat","jerk","douche","prick","bullshit","ass","arse","bollocks","idiot","moron",
+  "stupid","loser","dumb","hate","ugly","noob","scrub","trash","garbage","lame","suck","fuk","sh1t",
+  "biatch","b!tch","c0ck","d1ck","d!ck","fcker","p!ss","c*nt"
+];
+
+// Censoring function
+function censor(text) {
+  let result = text;
+  badWords.forEach(word => {
+    const regex = new RegExp(word, "gi");
+    result = result.replace(regex, "****");
+  });
+  return result;
+}
+
+// Login
+async function login() {
+  const email = document.getElementById('email').value;
+  const modEmails = ["agarwalpahal5@gmail.om","swarup.kadam17@gmail.com","diya.thanuj@gmail.com","bandyopadhyay.aaroosh@gmail.com"];
+  if(modEmails.includes(email)){
+    isModerator = true;
+    document.getElementById("mod-panel").style.display = "flex";
+  }
+  document.getElementById('login-page').style.display = 'none';
+  document.getElementById('chat-page').style.display = 'flex';
+  await loadMessages();
+  displayDailyPrompt();
+}
+
+// Load messages
+async function loadMessages() {
+  const { data, error } = await supabaseClient
+    .from('messages')
+    .select('*')
+    .order('created_at', { ascending: true });
+  if(error) { console.error(error); return; }
+  data.forEach(msg => displayMessage(msg.content, msg.sender));
+}
+
+// Display message
+function displayMessage(msg,sender){
+  const messagesDiv = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'message';
+  div.textContent = `${sender}: ${msg}`;
+  messagesDiv.appendChild(div);
+  messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  updateHappiness(msg);
+}
+
+// Send message
+async function sendMessage() {
+  const input = document.getElementById('message-input');
+  let text = censor(input.value.trim());
+  if(!text) return;
+
+  const email = document.getElementById('email').value;
+  if(bannedUsers.includes(email)) return;
+
+  const { error } = await supabaseClient.from('messages')
+    .insert([{ content:text, sender:email }]);
+  if(error) { console.error(error); return; }
+
+  displayMessage(text,email);
+  input.value="";
+
+  // Track toxic messages
+  if(!toxicCount[email]) toxicCount[email]=0;
+  if(badWords.some(w=>text.includes(w))) toxicCount[email]++;
+  if(toxicCount[email]>=5){ sendToxicAlert(email); toxicCount[email]=0; }
+}
+
+// Toxic alert to mods
+async function sendToxicAlert(userEmail){
+  const modEmails = ["agarwalpahal5@gmail.om","swarup.kadam17@gmail.com","diya.thanuj@gmail.com","bandyopadhyay.aaroosh@gmail.com"];
+  for(let mod of modEmails){
+    await emailjs.send('service_l7avq2v','template_xfoxxw8',{to_email:mod,user:userEmail,message:'User sent multiple toxic messages'});
+  }
+}
+
+// Real-time messages
+supabaseClient.channel('public:messages')
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},payload=>{
+    const currentUser = document.getElementById('email').value;
+    if(payload.new.sender !== currentUser){
+      displayMessage(payload.new.content,payload.new.sender);
+    }
+  }).subscribe();
+
+// Ban user
+function banUser(){
+  const emailToBan=document.getElementById('ban-email').value.trim();
+  if(!emailToBan) return;
+  bannedUsers.push(emailToBan);
+  const div = document.createElement('div');
+  div.textContent=emailToBan;
+  document.getElementById('banned-users').appendChild(div);
+}
+
+// Daily prompts
+const prompts = ["What's one thing that made you smile today?","Share your favorite chill song 🎵","Describe your perfect lazy day 🌊"];
+function displayDailyPrompt(){
+  const promptDiv = document.getElementById('daily-prompt');
+  const randomPrompt = prompts[Math.floor(Math.random()*prompts.length)];
+  promptDiv.textContent = "💬 Prompt: " + randomPrompt;
+}
+
+// Polls
+let currentPoll = null;
+function createPoll(){
+  const question = prompt("Enter poll question");
+  if(!question) return;
+  const options = prompt("Enter comma-separated options").split(",");
+  currentPoll = {question,options};
+  renderPoll();
+}
+
+function renderPoll(){
+  const panel = document.getElementById('poll-panel');
+  panel.style.display='block';
+  document.getElementById('poll-question').textContent = currentPoll.question;
+  const optionsDiv = document.getElementById('poll-options');
+  optionsDiv.innerHTML='';
+  currentPoll.options.forEach(opt=>{
+    const btn = document.createElement('button');
+    btn.textContent = opt;
+    btn.onclick = ()=>alert(`You voted for "${opt}"!`);
+    optionsDiv.appendChild(btn);
+  });
+}
+
+// Happiness meter
+function updateHappiness(text){
+  let positivity = 50;
+  if(text.match(/love|happy|joy|fun/gi)) positivity += 10;
+  if(text.match(/hate|sad|angry|annoyed/gi)) positivity -= 10;
+  positivity = Math.min(Math.max(positivity,0),100);
+  document.getElementById('happiness-bar').style.width=positivity+'%';
+}
+
+// PWA registration
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>console.log('SW registered')).catch(err=>console.log('SW fail',err)));
+}
+</script>
+</body>
+</html>
